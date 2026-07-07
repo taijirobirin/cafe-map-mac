@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>渋谷 カフェマップ</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      background: #fafafa;
+      padding: 14px 20px;
+      border-bottom: 1px solid #e0e0e0;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 1000;
+      position: relative;
+    }
+    header h1 {
+      font-size: 18px;
+      font-weight: 600;
+      color: #333;
+      letter-spacing: 0.5px;
+    }
+    #toggleFormBtn {
+      background: #4a90d9;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    #toggleFormBtn:hover {
+      background: #357abd;
+    }
+    #map {
+      flex: 1;
+      width: 100%;
+    }
+
+    #formOverlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.3);
+      z-index: 999;
+    }
+    #formOverlay.open {
+      display: block;
+    }
+
+    #formPanel {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      background: #fff;
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+      padding: 20px 24px 28px;
+      z-index: 1001;
+      transform: translateY(100%);
+      transition: transform 0.3s ease;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+    #formPanel.open {
+      transform: translateY(0);
+    }
+
+    #formPanel h2 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 16px;
+    }
+
+    .form-row {
+      margin-bottom: 12px;
+    }
+    .form-row label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: #555;
+      margin-bottom: 4px;
+    }
+    .form-row input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-row input:focus {
+      border-color: #4a90d9;
+    }
+    .form-row .coord-inputs {
+      display: flex;
+      gap: 12px;
+    }
+    .form-row .coord-inputs > div {
+      flex: 1;
+    }
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .form-actions button {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    #submitBtn {
+      background: #4a90d9;
+      color: #fff;
+    }
+    #submitBtn:hover {
+      background: #357abd;
+    }
+    #cancelBtn {
+      background: #f0f0f0;
+      color: #555;
+    }
+    #cancelBtn:hover {
+      background: #e0e0e0;
+    }
+
+    .leaflet-popup-content {
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .leaflet-popup-content h3 {
+      font-size: 16px;
+      margin-bottom: 4px;
+      color: #222;
+    }
+    .leaflet-popup-content .address {
+      color: #666;
+      font-size: 13px;
+    }
+    .leaflet-popup-content .comment {
+      margin-top: 6px;
+      color: #444;
+      font-size: 13px;
+    }
+    .popup-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .popup-actions button {
+      flex: 1;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .popup-edit-btn {
+      background: #4a90d9;
+      color: #fff;
+    }
+    .popup-edit-btn:hover {
+      background: #357abd;
+    }
+    .popup-delete-btn {
+      background: #e74c3c;
+      color: #fff;
+    }
+    .popup-delete-btn:hover {
+      background: #c0392b;
+    }
+
+    #addressStatus {
+      font-size: 12px;
+      color: #999;
+      margin-left: 6px;
+    }
+
+    @media (min-width: 768px) {
+      #formPanel {
+        width: 400px;
+        left: auto;
+        right: 24px;
+        bottom: 24px;
+        border-radius: 16px;
+        max-height: calc(100vh - 100px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>渋谷 カフェマップ</h1>
+    <button id="toggleFormBtn">➕ 登録</button>
+  </header>
+  <div id="map"></div>
+
+  <div id="formOverlay"></div>
+  <div id="formPanel">
+    <h2 id="formTitle">新しいカフェを登録</h2>
+    <form id="cafeForm">
+      <input type="hidden" id="editingId" value="">
+      <div class="form-row">
+        <label for="name">カフェ名</label>
+        <input type="text" id="name" required placeholder="例: カフェ ミルク">
+      </div>
+      <div class="form-row">
+        <label for="address">住所 <span id="addressStatus"></span></label>
+        <input type="text" id="address" placeholder="例: 渋谷区神南1-20-16">
+      </div>
+      <div class="form-row">
+        <label>緯度 / 経度（地図をクリックして入力）</label>
+        <div class="coord-inputs">
+          <div><input type="number" id="lat" step="any" required placeholder="緯度" lang="en"></div>
+          <div><input type="number" id="lng" step="any" required placeholder="経度" lang="en"></div>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="comment">一言コメント</label>
+        <input type="text" id="comment" placeholder="例: 落ち着いた雰囲気の隠れ家カフェ">
+      </div>
+      <div class="form-actions">
+        <button type="submit" id="submitBtn">登録</button>
+        <button type="button" id="cancelBtn">キャンセル</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    var cafes = [
+      { id: 1, name: 'カフェ ミルク',           address: '渋谷区神南1-20-16',  lat: 35.6605, lng: 139.6982, comment: '落ち着いた雰囲気の隠れ家カフェ' },
+      { id: 2, name: 'ブルーボトルコーヒー 渋谷カフェ', address: '渋谷区渋谷1-18-2', lat: 35.6590, lng: 139.7005, comment: 'スペシャルティコーヒーが楽しめる' },
+      { id: 3, name: 'ABOUT LIFE COFFEE BREWERS', address: '渋谷区道玄坂1-19-8', lat: 35.6578, lng: 139.6965, comment: 'スタンディングスタイルの人気店' },
+      { id: 4, name: 'Fuglen Tokyo',           address: '渋谷区富ヶ谷1-16-11', lat: 35.6658, lng: 139.6942, comment: '北欧家具とコーヒーのおしゃれ空間' },
+      { id: 5, name: 'パンとエスプレッソと',      address: '渋谷区神宮前3-4-9',  lat: 35.6680, lng: 139.7100, comment: 'トーストが絶品の行列店' }
+    ];
+
+    var map = L.map('map', {
+      center: [35.6615, 139.7030],
+      zoom: 15,
+      zoomControl: true
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    var markers = [];
+
+    function makePopupHTML(cafe) {
+      var addr = cafe.address || '住所未登録';
+      var comment = cafe.comment || '';
+      return '<h3>' + cafe.name + '</h3>' +
+             '<p class="address">' + addr + '</p>' +
+             (comment ? '<p class="comment">' + comment + '</p>' : '') +
+             '<div class="popup-actions">' +
+             '<button class="popup-edit-btn" onclick="editCafe(' + cafe.id + ')">編集</button>' +
+             '<button class="popup-delete-btn" onclick="deleteCafe(' + cafe.id + ')">削除</button>' +
+             '</div>';
+    }
+
+    function addMarker(cafe) {
+      var marker = L.marker([cafe.lat, cafe.lng]).addTo(map);
+      marker.bindPopup(makePopupHTML(cafe));
+      markers.push(marker);
+    }
+
+    function clearMarkers() {
+      markers.forEach(function (m) { map.removeLayer(m); });
+      markers = [];
+    }
+
+    function renderCafes() {
+      clearMarkers();
+      cafes.forEach(addMarker);
+    }
+
+    function saveCafes() {
+      localStorage.setItem('cafeMapData', JSON.stringify(cafes));
+    }
+
+    function assignMissingIds() {
+      var maxId = 0;
+      cafes.forEach(function (c) { if (c.id > maxId) maxId = c.id; });
+      cafes.forEach(function (c) {
+        if (!c.id) { maxId++; c.id = maxId; }
+      });
+    }
+
+    function loadCafes() {
+      var saved = localStorage.getItem('cafeMapData');
+      if (saved) {
+        try {
+          cafes = JSON.parse(saved);
+          assignMissingIds();
+        } catch (e) {
+          cafes = [];
+        }
+      } else {
+        assignMissingIds();
+        saveCafes();
+      }
+    }
+
+    function nextId() {
+      var maxId = 0;
+      cafes.forEach(function (c) { if (c.id > maxId) maxId = c.id; });
+      return maxId + 1;
+    }
+
+    function reverseGeocode(lat, lng) {
+      var statusEl = document.getElementById('addressStatus');
+      statusEl.textContent = '住所を取得中...';
+      var url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=' + lat + '&lon=' + lng + '&accept-language=ja';
+      fetch(url, { headers: { 'User-Agent': 'CafeMap/1.0' } })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          if (data && data.display_name) {
+            document.getElementById('address').value = data.display_name;
+            statusEl.textContent = '✓ 自動取得';
+          } else {
+            statusEl.textContent = '';
+          }
+        })
+        .catch(function () {
+          statusEl.textContent = '';
+        });
+    }
+
+    var formOpen = false;
+    var formPanel = document.getElementById('formPanel');
+    var formOverlay = document.getElementById('formOverlay');
+    var toggleBtn = document.getElementById('toggleFormBtn');
+    var cancelBtn = document.getElementById('cancelBtn');
+    var cafeForm = document.getElementById('cafeForm');
+    var submitBtn = document.getElementById('submitBtn');
+    var formTitle = document.getElementById('formTitle');
+    var editingIdInput = document.getElementById('editingId');
+
+    function resetFormState() {
+      editingIdInput.value = '';
+      submitBtn.textContent = '登録';
+      formTitle.textContent = '新しいカフェを登録';
+      document.getElementById('addressStatus').textContent = '';
+    }
+
+    function openForm() {
+      formOpen = true;
+      formPanel.classList.add('open');
+      formOverlay.classList.add('open');
+    }
+
+    function closeForm() {
+      formOpen = false;
+      formPanel.classList.remove('open');
+      formOverlay.classList.remove('open');
+      cafeForm.reset();
+      resetFormState();
+    }
+
+    toggleBtn.addEventListener('click', function () {
+      if (formOpen) { closeForm(); } else { openForm(); }
+    });
+
+    cancelBtn.addEventListener('click', closeForm);
+    formOverlay.addEventListener('click', closeForm);
+
+    map.on('click', function (e) {
+      var lat = e.latlng.lat.toFixed(6);
+      var lng = e.latlng.lng.toFixed(6);
+      document.getElementById('lat').value = lat;
+      document.getElementById('lng').value = lng;
+      if (!formOpen) {
+        openForm();
+      }
+      reverseGeocode(lat, lng);
+    });
+
+    function editCafe(id) {
+      map.closePopup();
+      var cafe = null;
+      for (var i = 0; i < cafes.length; i++) {
+        if (cafes[i].id === id) { cafe = cafes[i]; break; }
+      }
+      if (!cafe) return;
+      document.getElementById('name').value = cafe.name;
+      document.getElementById('address').value = cafe.address || '';
+      document.getElementById('lat').value = cafe.lat;
+      document.getElementById('lng').value = cafe.lng;
+      document.getElementById('comment').value = cafe.comment || '';
+      editingIdInput.value = cafe.id;
+      submitBtn.textContent = '更新';
+      formTitle.textContent = 'カフェ情報を編集';
+      openForm();
+    }
+
+    function deleteCafe(id) {
+      if (!confirm('このカフェを削除してもよろしいですか？')) return;
+      var updated = [];
+      for (var i = 0; i < cafes.length; i++) {
+        if (cafes[i].id !== id) { updated.push(cafes[i]); }
+      }
+      cafes = updated;
+      saveCafes();
+      renderCafes();
+      map.closePopup();
+    }
+
+    cafeForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var editingId = parseInt(editingIdInput.value, 10);
+      var name = document.getElementById('name').value.trim();
+      var address = document.getElementById('address').value.trim();
+      var lat = parseFloat(document.getElementById('lat').value);
+      var lng = parseFloat(document.getElementById('lng').value);
+      var comment = document.getElementById('comment').value.trim() || '';
+
+      if (!name || isNaN(lat) || isNaN(lng)) {
+        return;
+      }
+
+      if (editingId) {
+        for (var i = 0; i < cafes.length; i++) {
+          if (cafes[i].id === editingId) {
+            cafes[i].name = name;
+            cafes[i].address = address;
+            cafes[i].lat = lat;
+            cafes[i].lng = lng;
+            cafes[i].comment = comment;
+            break;
+          }
+        }
+      } else {
+        cafes.push({ id: nextId(), name: name, address: address, lat: lat, lng: lng, comment: comment });
+      }
+      saveCafes();
+      renderCafes();
+      closeForm();
+    });
+
+    loadCafes();
+    renderCafes();
+  </script>
+</body>
+</html>
